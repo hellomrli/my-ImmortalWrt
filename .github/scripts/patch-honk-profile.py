@@ -36,23 +36,19 @@ def patch(tree):
     shutil.copyfile(Path(__file__).with_name('check-geodata.lua'), core / 'files/check-geodata.lua')
     replace(core / 'files/control.sh', '''		_geo_size=$(wc -c < "$_geo_path" 2>/dev/null || echo 0)
 		case "$_geo_size" in ''|*[!0-9]*) _geo_size=0 ;; esac
-		if [ "$_geo_size" -lt 4194304 ]; then''',
+		if [ "$_geo_size" -lt 65536 ]; then''',
             '\t\tif ! lua /usr/share/honk/check-geodata.lua "$_geo_path"; then')
     for option, asset in [('geoip', 'geoip/releases/latest/download/geoip.dat'),
                           ('geosite', 'domain-list-community/releases/latest/download/dlc.dat')]:
         replace(core / 'files/honk.config', f"option {option}_url ''", f"option {option}_url 'https://github.com/v2fly/{asset}'")
     updater = luci / 'root/usr/share/luci-app-honk/update-geo.sh'
     replace(updater, '''		magic=$(hexdump -n 1 -e '1/1 "%02x"' "$TMP" 2>/dev/null)
-		if [ "$size" -lt 4194304 ]; then
+		if [ "$size" -lt 65536 ]; then
 			echo "$(date '+%F %T') file too small ($size bytes)"
 			rm -f "$TMP"
 			rc=2
 		elif [ "$magic" != "0a" ]; then''',
             '\t\tif ! lua /usr/share/honk/check-geodata.lua "$TMP"; then')
-    translation = luci / 'po/zh-cn/honk.po'
-    for path in (translation, luci / 'htdocs/luci-static/resources/view/honk/rpc.js'):
-        replace(path, 'data file is incomplete (under 4 MiB)', 'data file has invalid or truncated records')
-    replace(translation, '数据文件不完整（小于 4 MiB）', '数据文件格式不正确或内容不完整')
 
     dhcp = tree / 'package/network/services/dnsmasq/files/dhcp.conf'
     text, count = re.subn(r'(?m)^([ \t]*option[ \t]+cachesize[ \t]+)\d+[ \t]*$', r'\g<1>10000', dhcp.read_text())
