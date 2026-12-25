@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest import mock
+from urllib.error import HTTPError
 
 import yaml
 
@@ -46,6 +47,17 @@ class HonkTests(unittest.TestCase):
         self.assertEqual(build_inputs.build_id(upstream), upstream)
         with self.assertRaises(ValueError):
             build_inputs.build_id(upstream, b'{}')
+
+    def test_mirror_pin_retries_transient_http_errors(self):
+        pin = json.dumps({'wrapper_commit': 'b' * 40}).encode()
+        unavailable = HTTPError('https://example.test', 503, 'Backend.max_conn reached', {}, io.BytesIO())
+        with mock.patch.dict(os.environ, {'PKG_MIRROR_REF': 'pinned-ref'}), \
+                mock.patch.object(build_inputs, 'urlopen', side_effect=[unavailable, io.BytesIO(pin)]) as fetch, \
+                mock.patch.object(build_inputs.time, 'sleep') as sleep:
+            checked = build_inputs.mirror_pin(ROOT / '.github/packages-honk.json')
+        self.assertEqual(checked, pin)
+        self.assertEqual(fetch.call_count, 2)
+        sleep.assert_called_once_with(5)
 
     def stage(self, tree):
         shutil.copytree(ROOT / "files", tree / "files", symlinks=True)
